@@ -978,6 +978,12 @@ kbd {
   box-shadow: 4px 4px 0 var(--orange);
 }
 
+.editorial-input::-webkit-search-cancel-button,
+.editorial-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .clear-search-btn {
   position: absolute;
   right: 12px;
