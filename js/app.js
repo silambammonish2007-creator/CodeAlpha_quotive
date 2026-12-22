@@ -96,6 +96,8 @@
     btnResetExplore: document.getElementById("btn-reset-explore"),
     editorialGallery: document.getElementById("editorial-gallery"),
     exploreEmpty: document.getElementById("explore-empty"),
+    exploreEmptyHeading: document.getElementById("explore-empty-heading"),
+    exploreEmptyCopy: document.getElementById("explore-empty-copy"),
     btnExploreEmptyReset: document.getElementById("btn-explore-empty-reset"),
 
     // Favourites
@@ -533,19 +535,34 @@
     return tile;
   }
 
+  function normalizeSearchText(value) {
+    return String(value || "")
+      .toLowerCase()
+      .replace(/[“”"]/g, "")
+      .replace(/[‘’]/g, "'")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function quoteMatchesQuery(quote, normalizedQuery) {
+    if (!normalizedQuery) return true;
+    return (
+      normalizeSearchText(quote.text).includes(normalizedQuery) ||
+      normalizeSearchText(quote.author).includes(normalizedQuery)
+    );
+  }
+
   function renderExploreGallery() {
-    const query = state.searchQuery.trim().toLowerCase();
+    const rawQuery = state.searchQuery.trim();
+    const query = normalizeSearchText(rawQuery);
     dom.btnClearSearch.hidden = state.searchQuery.length === 0;
 
+    // Show only quotes matching the search text (quote text or author)
+    // and active category; if none match, hide the gallery completely.
     const filtered = QUOTES.filter((q) => {
       const matchesCat =
         state.activeCategory === "All" || q.category === state.activeCategory;
-      const matchesQuery =
-        !query ||
-        q.text.toLowerCase().includes(query) ||
-        q.author.toLowerCase().includes(query) ||
-        q.category.toLowerCase().includes(query);
-      return matchesCat && matchesQuery;
+      return matchesCat && quoteMatchesQuery(q, query);
     });
 
     dom.exploreCount.textContent = `SHOWING ${pad(filtered.length, 2)} / ${pad(QUOTES.length, 2)}`;
@@ -555,17 +572,38 @@
     if (hasFilter) {
       const parts = [];
       if (state.activeCategory !== "All") parts.push(state.activeCategory.toUpperCase());
-      if (query) parts.push(`"${state.searchQuery.trim()}"`);
+      if (rawQuery) parts.push(`"${rawQuery}"`);
       dom.activeFilterLabel.textContent = `ACTIVE FILTER: ${parts.join(" + ")}`;
     }
 
     dom.editorialGallery.innerHTML = "";
 
     if (!filtered.length) {
+      dom.editorialGallery.hidden = true;
       dom.exploreEmpty.hidden = false;
+
+      if (query) {
+        // Check if the quote exists in another category when a filter is active
+        const anyCategoryMatches = state.activeCategory !== "All"
+          ? QUOTES.filter((q) => quoteMatchesQuery(q, query)).length
+          : 0;
+
+        dom.exploreEmptyHeading.textContent = "Quote not found.";
+        dom.exploreEmptyCopy.textContent = anyCategoryMatches > 0
+          ? `No quote matches "${rawQuery}" in ${state.activeCategory}, but ${anyCategoryMatches} matching ${anyCategoryMatches === 1 ? "quote exists" : "quotes exist"} in all categories.`
+          : `No quote matching "${rawQuery}" is in the collection.`;
+        dom.btnExploreEmptyReset.textContent = anyCategoryMatches > 0
+          ? "Search All Categories"
+          : "Clear Search";
+      } else {
+        dom.exploreEmptyHeading.textContent = "No quotes available.";
+        dom.exploreEmptyCopy.textContent = "Try selecting another category or view all quotes.";
+        dom.btnExploreEmptyReset.textContent = "Show All Quotes";
+      }
       return;
     }
 
+    dom.editorialGallery.hidden = false;
     dom.exploreEmpty.hidden = true;
     const fragment = document.createDocumentFragment();
     filtered.forEach((quote, idx) => {
@@ -777,6 +815,13 @@
       state.searchQuery = event.target.value;
       renderExploreGallery();
     });
+    dom.exploreSearch.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        state.searchQuery = event.target.value;
+        renderExploreGallery();
+      }
+    });
     dom.btnClearSearch.addEventListener("click", () => {
       state.searchQuery = "";
       dom.exploreSearch.value = "";
@@ -789,7 +834,17 @@
       setCategoryFilter(chip.dataset.category, false);
     });
     dom.btnResetExplore.addEventListener("click", resetExploreFilters);
-    dom.btnExploreEmptyReset.addEventListener("click", resetExploreFilters);
+    dom.btnExploreEmptyReset.addEventListener("click", () => {
+      const query = normalizeSearchText(state.searchQuery);
+      const existsInAll = query && state.activeCategory !== "All"
+        ? QUOTES.some((q) => quoteMatchesQuery(q, query))
+        : false;
+      if (existsInAll) {
+        setCategoryFilter("All", false);
+      } else {
+        resetExploreFilters();
+      }
+    });
     dom.editorialGallery.addEventListener("click", handleCardAction);
 
     // Favourites actions
